@@ -15,11 +15,8 @@ struct TempWorkspace {
 
 impl TempWorkspace {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!(
-            "stepback-test-{}-{}",
-            name,
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("stepback-test-{}-{}", name, std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("create temp workspace");
         Self { path: dir }
@@ -42,19 +39,45 @@ pub fn run_selftest() -> Result<usize, String> {
         ("t01_sha256_rfc_vector", t01_sha256_rfc_vector),
         ("t02_snap_and_dedup", t02_snap_and_dedup),
         ("t03_undo_and_redo_cycle", t03_undo_and_redo_cycle),
-        ("t04_dirty_workspace_auto_pre_undo", t04_dirty_workspace_auto_pre_undo),
+        (
+            "t04_dirty_workspace_auto_pre_undo",
+            t04_dirty_workspace_auto_pre_undo,
+        ),
         ("t05_restore_by_tag_and_id", t05_restore_by_tag_and_id),
-        ("t06_delete_and_orphan_dir_cleanup", t06_delete_and_orphan_dir_cleanup),
+        (
+            "t06_delete_and_orphan_dir_cleanup",
+            t06_delete_and_orphan_dir_cleanup,
+        ),
         ("t07_permissions_and_symlinks", t07_permissions_and_symlinks),
         ("t08_run_rollback_on_fail", t08_run_rollback_on_fail),
         ("t09_run_keep_on_success", t09_run_keep_on_success),
-        ("t10_sqlite_btree_parser_and_delta", t10_sqlite_btree_parser_and_delta),
-        ("t11_sqlite_wal_atomic_rollback", t11_sqlite_wal_atomic_rollback),
-        ("t12_fork_create_diff_apply_clean", t12_fork_create_diff_apply_clean),
+        (
+            "t10_sqlite_btree_parser_and_delta",
+            t10_sqlite_btree_parser_and_delta,
+        ),
+        (
+            "t11_sqlite_wal_atomic_rollback",
+            t11_sqlite_wal_atomic_rollback,
+        ),
+        (
+            "t12_fork_create_diff_apply_clean",
+            t12_fork_create_diff_apply_clean,
+        ),
         ("t13_hook_pre_tool_snapshot", t13_hook_pre_tool_snapshot),
         ("t14_hook_blocks_catastrophic", t14_hook_blocks_catastrophic),
         ("t15_mcp_jsonrpc_roundtrip", t15_mcp_jsonrpc_roundtrip),
-        ("t16_gc_reclaims_unreferenced_blobs", t16_gc_reclaims_unreferenced_blobs),
+        (
+            "t16_gc_reclaims_unreferenced_blobs",
+            t16_gc_reclaims_unreferenced_blobs,
+        ),
+        (
+            "t17_stepbackignore_globs_and_negation",
+            t17_stepbackignore_globs_and_negation,
+        ),
+        (
+            "t18_sqlite_wal_live_frame_overlay",
+            t18_sqlite_wal_live_frame_overlay,
+        ),
     ];
 
     for (name, func) in tests {
@@ -78,13 +101,21 @@ fn t02_snap_and_dedup() -> Result<(), String> {
     fs::write(ws.path().join("a.txt"), "hello world\n").map_err(|e| e.to_string())?;
     fs::write(ws.path().join("b.txt"), "hello world\n").map_err(|e| e.to_string())?;
     let store = Store::open(ws.path(), None, false).map_err(|e| e.to_string())?;
-    let m1 = store.snap("initial", Some("v0")).map_err(|e| e.to_string())?;
+    let m1 = store
+        .snap("initial", Some("v0"))
+        .map_err(|e| e.to_string())?;
     if m1.new_blobs != 1 || m1.reused_blobs != 1 {
-        return Err(format!("expected 1 new + 1 reused, got {} + {}", m1.new_blobs, m1.reused_blobs));
+        return Err(format!(
+            "expected 1 new + 1 reused, got {} + {}",
+            m1.new_blobs, m1.reused_blobs
+        ));
     }
     let m2 = store.snap("second", None).map_err(|e| e.to_string())?;
     if m2.new_blobs != 0 || m2.reused_blobs != 2 {
-        return Err(format!("expected 0 new + 2 reused, got {} + {}", m2.new_blobs, m2.reused_blobs));
+        return Err(format!(
+            "expected 0 new + 2 reused, got {} + {}",
+            m2.new_blobs, m2.reused_blobs
+        ));
     }
     Ok(())
 }
@@ -134,11 +165,15 @@ fn t05_restore_by_tag_and_id() -> Result<(), String> {
     let f = ws.path().join("cfg.env");
     fs::write(&f, "MODE=dev").map_err(|e| e.to_string())?;
     let store = Store::open(ws.path(), None, false).map_err(|e| e.to_string())?;
-    store.snap("baseline", Some("golden")).map_err(|e| e.to_string())?;
+    store
+        .snap("baseline", Some("golden"))
+        .map_err(|e| e.to_string())?;
     fs::write(&f, "MODE=broken").map_err(|e| e.to_string())?;
     store.snap("broken", None).map_err(|e| e.to_string())?;
 
-    store.restore_ref("golden", false).map_err(|e| e.to_string())?;
+    store
+        .restore_ref("golden", false)
+        .map_err(|e| e.to_string())?;
     if fs::read_to_string(&f).unwrap() != "MODE=dev" {
         return Err("tag restore failed".into());
     }
@@ -188,7 +223,11 @@ fn t07_permissions_and_symlinks() -> Result<(), String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let mode = fs::metadata(&script).map_err(|e| e.to_string())?.permissions().mode() & 0o777;
+        let mode = fs::metadata(&script)
+            .map_err(|e| e.to_string())?
+            .permissions()
+            .mode()
+            & 0o777;
         if mode != 0o755 {
             return Err(format!("expected 0755, got {:o}", mode));
         }
@@ -215,7 +254,10 @@ fn t08_run_rollback_on_fail() -> Result<(), String> {
         .run_command(&cmd, true, Some("risky-cmd"))
         .map_err(|e| e.to_string())?;
     if code != 42 || !rolled_back || diff.modified.is_empty() {
-        return Err(format!("expected exit 42 + rollback, got code={} rb={}", code, rolled_back));
+        return Err(format!(
+            "expected exit 42 + rollback, got code={} rb={}",
+            code, rolled_back
+        ));
     }
     if fs::read_to_string(&f).unwrap() != "safe-value" {
         return Err("file was not rolled back on failure".into());
@@ -295,8 +337,11 @@ fn t11_sqlite_wal_atomic_rollback() -> Result<(), String> {
 fn t12_fork_create_diff_apply_clean() -> Result<(), String> {
     let ws = TempWorkspace::new("t12");
     fs::create_dir_all(ws.path().join("node_modules/pkg")).map_err(|e| e.to_string())?;
-    fs::write(ws.path().join("node_modules/pkg/index.js"), "module.exports = 1;")
-        .map_err(|e| e.to_string())?;
+    fs::write(
+        ws.path().join("node_modules/pkg/index.js"),
+        "module.exports = 1;",
+    )
+    .map_err(|e| e.to_string())?;
     fs::write(ws.path().join("main.rs"), "fn main() {}\n").map_err(|e| e.to_string())?;
 
     let store = Store::open(ws.path(), None, false).map_err(|e| e.to_string())?;
@@ -309,15 +354,22 @@ fn t12_fork_create_diff_apply_clean() -> Result<(), String> {
     }
 
     // Mutate inside fork
-    fs::write(info.path.join("main.rs"), "fn main() { println!(\"from fork\"); }\n")
-        .map_err(|e| e.to_string())?;
+    fs::write(
+        info.path.join("main.rs"),
+        "fn main() { println!(\"from fork\"); }\n",
+    )
+    .map_err(|e| e.to_string())?;
     let diff = fork_diff(&store, "agent-a").map_err(|e| e.to_string())?;
     if diff.modified != vec!["main.rs".to_string()] {
         return Err(format!("unexpected fork diff: {:?}", diff.modified));
     }
 
     let (pre_id, _) = fork_apply(&store, "agent-a").map_err(|e| e.to_string())?;
-    if pre_id == 0 || !fs::read_to_string(ws.path().join("main.rs")).unwrap().contains("from fork") {
+    if pre_id == 0
+        || !fs::read_to_string(ws.path().join("main.rs"))
+            .unwrap()
+            .contains("from fork")
+    {
         return Err("fork apply failed".into());
     }
 
@@ -351,8 +403,11 @@ fn t15_mcp_jsonrpc_roundtrip() -> Result<(), String> {
     let ws = TempWorkspace::new("t15");
     fs::write(ws.path().join("hello.txt"), "world").map_err(|e| e.to_string())?;
 
-    let list = handle_mcp_request(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#, ws.path())
-        .ok_or("missing tools/list response")?;
+    let list = handle_mcp_request(
+        r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#,
+        ws.path(),
+    )
+    .ok_or("missing tools/list response")?;
     if !list.contains("stepback_snap") || !list.contains("stepback_fork_create") {
         return Err("tools/list missing expected tools".into());
     }
@@ -373,7 +428,9 @@ fn t16_gc_reclaims_unreferenced_blobs() -> Result<(), String> {
     let store = Store::open(ws.path(), None, false).map_err(|e| e.to_string())?;
     for i in 0..5 {
         fs::write(&f, format!("version-{}", i)).map_err(|e| e.to_string())?;
-        store.snap(&format!("s{}", i), None).map_err(|e| e.to_string())?;
+        store
+            .snap(&format!("s{}", i), None)
+            .map_err(|e| e.to_string())?;
     }
     let (removed_snaps, removed_blobs) = store.gc(2).map_err(|e| e.to_string())?;
     if removed_snaps != 3 || removed_blobs != 3 {
@@ -381,6 +438,61 @@ fn t16_gc_reclaims_unreferenced_blobs() -> Result<(), String> {
             "expected 3 snaps & 3 blobs reclaimed, got {} & {}",
             removed_snaps, removed_blobs
         ));
+    }
+    Ok(())
+}
+
+fn t17_stepbackignore_globs_and_negation() -> Result<(), String> {
+    let ws = TempWorkspace::new("t17");
+    fs::write(
+        ws.path().join(".stepbackignore"),
+        "# skip build artifacts\ntarget/\n*.log\n!keep.log\n",
+    )
+    .map_err(|e| e.to_string())?;
+    fs::create_dir_all(ws.path().join("target/debug")).map_err(|e| e.to_string())?;
+    fs::write(ws.path().join("target/debug/bin"), "huge").map_err(|e| e.to_string())?;
+    fs::write(ws.path().join("debug.log"), "skip").map_err(|e| e.to_string())?;
+    fs::write(ws.path().join("keep.log"), "important").map_err(|e| e.to_string())?;
+    fs::write(ws.path().join(".env"), "KEY=1").map_err(|e| e.to_string())?;
+
+    let store = Store::open(ws.path(), None, false).map_err(|e| e.to_string())?;
+    let meta = store.snap("with-ignore", None).map_err(|e| e.to_string())?;
+    let snap = store.load_snapshot(meta.id).map_err(|e| e.to_string())?;
+    if snap.entries.contains_key("target/debug/bin") || snap.entries.contains_key("debug.log") {
+        return Err("ignored paths were captured despite .stepbackignore".into());
+    }
+    if !snap.entries.contains_key("keep.log") || !snap.entries.contains_key(".env") {
+        return Err("negated keep.log or .env missing from snapshot".into());
+    }
+    Ok(())
+}
+
+fn t18_sqlite_wal_live_frame_overlay() -> Result<(), String> {
+    let ws = TempWorkspace::new("t18");
+    let db_path = ws.path().join("wal_app.db");
+    let wal_path = ws.path().join("wal_app.db-wal");
+
+    // Base DB has 3 rows; uncheckpointed WAL frame commits page 2 with 9 rows!
+    let base = build_synthetic_sqlite("sessions", 3, 1);
+    let updated = build_synthetic_sqlite("sessions", 9, 2);
+    fs::write(&db_path, &base).map_err(|e| e.to_string())?;
+
+    let mut wal = vec![0u8; 32 + 24 + 4096];
+    wal[0..4].copy_from_slice(&0x377f_0682u32.to_be_bytes()); // WAL magic
+    wal[4..8].copy_from_slice(&3_007_000u32.to_be_bytes());
+    wal[8..12].copy_from_slice(&4096u32.to_be_bytes());
+    wal[16..24].copy_from_slice(&[1, 2, 3, 4, 5, 6, 7, 8]); // salt1 + salt2
+                                                            // Frame 1: page_no = 2, db_size_after_commit = 2, matching salt
+    wal[32..36].copy_from_slice(&2u32.to_be_bytes());
+    wal[36..40].copy_from_slice(&2u32.to_be_bytes());
+    wal[40..48].copy_from_slice(&[1, 2, 3, 4, 5, 6, 7, 8]);
+    wal[56..56 + 4096].copy_from_slice(&updated[4096..8192]);
+    fs::write(&wal_path, &wal).map_err(|e| e.to_string())?;
+
+    let summary =
+        crate::sqlite_inspect::inspect_sqlite(&db_path).ok_or("inspect_sqlite failed on WAL DB")?;
+    if summary.journal_mode != "wal" || summary.tables.get("sessions").copied() != Some(9) {
+        return Err(format!("WAL overlay failed: {:?}", summary));
     }
     Ok(())
 }

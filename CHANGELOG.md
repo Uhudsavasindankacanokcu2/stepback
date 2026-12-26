@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.1.0 - 2026-12-27
+
+- Added `.stepbackignore` support in `src/engine.rs` (directory prefixes like `target/`, wildcards `*.log`, comments `#`, and `!` negation overrides) (Closes #1).
+- Extended `src/sqlite_inspect.rs` with a pure-Rust SQLite WAL (`-wal`) frame overlay (`0x377f0682` / `0x377f0683`) so `stepback sqlite` and `stepback diff` report live uncheckpointed WAL row counts (Closes #2).
+- Expanded built-in self-tests to 18 (`18/18` passing).
+
 ## v1.0.0 — 2026-12-27
 
 - Initial zero-dependency Rust release (`0` external crates).

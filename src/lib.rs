@@ -12,6 +12,6 @@ mod tests {
     #[test]
     fn selftest_suite_passes() {
         let count = crate::selftest::run_selftest().expect("stepback selftest");
-        assert!(count >= 16);
+        assert!(count >= 18);
     }
 }

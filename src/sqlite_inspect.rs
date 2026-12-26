@@ -41,10 +41,87 @@ pub fn is_sqlite_file(path: &Path) -> bool {
 }
 
 /// Inspect a SQLite3 database file purely in Rust (no libsqlite3 linkage).
-/// Parses header fields, reads `sqlite_master` from page 1, and counts rows in each table's B-tree.
+/// Parses header fields, overlays committed uncheckpointed `-wal` frames if present,
+/// reads `sqlite_master` from page 1, and counts rows in each table's B-tree.
 pub fn inspect_sqlite(path: &Path) -> Option<SqliteSummary> {
-    let bytes = fs::read(path).ok()?;
+    let mut bytes = fs::read(path).ok()?;
+    let mut wal_path = path.as_os_str().to_os_string();
+    wal_path.push("-wal");
+    let wal_file = std::path::PathBuf::from(wal_path);
+    if wal_file.exists() {
+        if let Ok(wal_bytes) = fs::read(&wal_file) {
+            if let Some(overlaid) = apply_wal_overlay(&bytes, &wal_bytes) {
+                bytes = overlaid;
+            }
+        }
+    }
     inspect_sqlite_bytes(&bytes)
+}
+
+/// Overlay committed SQLite WAL frames (magic 0x377f0682 / 0x377f0683) onto base DB pages in memory.
+pub fn apply_wal_overlay(base_db: &[u8], wal: &[u8]) -> Option<Vec<u8>> {
+    if base_db.len() < 100 || &base_db[..16] != SQLITE_MAGIC || wal.len() < 32 {
+        return None;
+    }
+    let magic = u32::from_be_bytes([wal[0], wal[1], wal[2], wal[3]]);
+    if magic != 0x377f_0682 && magic != 0x377f_0683 {
+        return None;
+    }
+    let raw_ps = u16::from_be_bytes([base_db[16], base_db[17]]);
+    let db_page_size: usize = if raw_ps == 1 { 65536 } else { raw_ps as usize };
+    let wal_page_size = u32::from_be_bytes([wal[8], wal[9], wal[10], wal[11]]) as usize;
+    if wal_page_size != db_page_size || db_page_size < 512 {
+        return None;
+    }
+    let hdr_salt = &wal[16..24];
+    let frame_size = 24 + db_page_size;
+
+    let mut committed: BTreeMap<u32, &[u8]> = BTreeMap::new();
+    let mut pending: Vec<(u32, &[u8])> = Vec::new();
+    let mut max_db_pages = (base_db.len() / db_page_size) as u32;
+
+    let mut pos = 32usize;
+    while pos + frame_size <= wal.len() {
+        let fh = &wal[pos..pos + 24];
+        let page_no = u32::from_be_bytes([fh[0], fh[1], fh[2], fh[3]]);
+        let db_size_after = u32::from_be_bytes([fh[4], fh[5], fh[6], fh[7]]);
+        let frame_salt = &fh[8..16];
+        if page_no == 0 || frame_salt != hdr_salt {
+            break;
+        }
+        let page_data = &wal[pos + 24..pos + frame_size];
+        pending.push((page_no, page_data));
+        if db_size_after > 0 {
+            for (pno, pdata) in pending.drain(..) {
+                committed.insert(pno, pdata);
+            }
+            max_db_pages = db_size_after;
+        }
+        pos += frame_size;
+    }
+
+    if committed.is_empty() {
+        return None;
+    }
+    let target_len = (max_db_pages as usize).saturating_mul(db_page_size);
+    let mut out = base_db.to_vec();
+    if out.len() < target_len {
+        out.resize(target_len, 0);
+    } else if target_len > 0 && out.len() > target_len {
+        out.truncate(target_len);
+    }
+    for (pno, pdata) in committed {
+        let start = (pno as usize).saturating_sub(1) * db_page_size;
+        if start + db_page_size <= out.len() {
+            out[start..start + db_page_size].copy_from_slice(pdata);
+        }
+    }
+    // Reflect live WAL journal mode in header
+    if out.len() >= 20 {
+        out[18] = 2;
+        out[19] = 2;
+    }
+    Some(out)
 }
 
 pub fn inspect_sqlite_bytes(bytes: &[u8]) -> Option<SqliteSummary> {
@@ -95,7 +172,11 @@ pub fn inspect_sqlite_bytes(bytes: &[u8]) -> Option<SqliteSummary> {
     })
 }
 
-pub fn diff_sqlite(path: &str, before: &SqliteSummary, after: &SqliteSummary) -> Option<SqliteDelta> {
+pub fn diff_sqlite(
+    path: &str,
+    before: &SqliteSummary,
+    after: &SqliteSummary,
+) -> Option<SqliteDelta> {
     let mut table_deltas = Vec::new();
     let mut all_names = BTreeMap::new();
     for k in before.tables.keys() {
@@ -439,7 +520,10 @@ pub fn build_synthetic_sqlite(table_name: &str, row_count: usize, change_counter
     db[56..60].copy_from_slice(&1u32.to_be_bytes()); // UTF-8
 
     // Build sqlite_master record pointing table_name -> rootpage 2
-    let sql = format!("CREATE TABLE {}(id INTEGER PRIMARY KEY, val TEXT)", table_name);
+    let sql = format!(
+        "CREATE TABLE {}(id INTEGER PRIMARY KEY, val TEXT)",
+        table_name
+    );
     let rec = encode_sqlite_master_record("table", table_name, table_name, 2, &sql);
     let mut cell = Vec::new();
     write_varint(&mut cell, rec.len() as u64);

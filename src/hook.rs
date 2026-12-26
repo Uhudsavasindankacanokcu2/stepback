@@ -41,7 +41,11 @@ const RISKY_PATTERNS: &[&str] = &[
     "cargo update",
 ];
 
-pub fn evaluate_hook_payload(payload: &str, root: &Path, block_catastrophic: bool) -> io::Result<HookAction> {
+pub fn evaluate_hook_payload(
+    payload: &str,
+    root: &Path,
+    block_catastrophic: bool,
+) -> io::Result<HookAction> {
     let tool = extract_json_string(payload, "tool_name")
         .or_else(|| extract_json_string(payload, "tool"))
         .unwrap_or_default();

@@ -40,7 +40,10 @@ pub fn extract_json_string(src: &str, key: &str) -> Option<String> {
 pub fn extract_json_id(src: &str) -> Option<String> {
     let needle = "\"id\"";
     let idx = src.find(needle)?;
-    let rest = src[idx + needle.len()..].trim_start().strip_prefix(':')?.trim_start();
+    let rest = src[idx + needle.len()..]
+        .trim_start()
+        .strip_prefix(':')?
+        .trim_start();
     if let Some(body) = rest.strip_prefix('"') {
         let s = parse_quoted(body)?;
         return Some(escape_json(&s));
@@ -57,8 +60,13 @@ pub fn extract_json_id(src: &str) -> Option<String> {
 pub fn extract_json_u64(src: &str, key: &str) -> Option<u64> {
     let needle = format!("\"{}\"", key);
     let idx = src.find(&needle)?;
-    let rest = src[idx + needle.len()..].trim_start().strip_prefix(':')?.trim_start();
-    let end = rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len());
+    let rest = src[idx + needle.len()..]
+        .trim_start()
+        .strip_prefix(':')?
+        .trim_start();
+    let end = rest
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(rest.len());
     if end == 0 {
         return None;
     }
@@ -68,7 +76,10 @@ pub fn extract_json_u64(src: &str, key: &str) -> Option<u64> {
 pub fn extract_json_bool(src: &str, key: &str) -> Option<bool> {
     let needle = format!("\"{}\"", key);
     let idx = src.find(&needle)?;
-    let rest = src[idx + needle.len()..].trim_start().strip_prefix(':')?.trim_start();
+    let rest = src[idx + needle.len()..]
+        .trim_start()
+        .strip_prefix(':')?
+        .trim_start();
     if rest.starts_with("true") {
         Some(true)
     } else if rest.starts_with("false") {

@@ -9,14 +9,14 @@
   <a href="https://github.com/sponsors/Uhudsavasindankacanokcu2"><img src="https://img.shields.io/badge/sponsor-GitHub%20Sponsors-ea4aaa.svg" alt="Sponsor" /></a>
 </p>
 
-`stepback` is a single-binary (~589 KB, **0 external crates**) Copy-on-Write time machine and parallel sandbox for workspaces and local SQLite databases.
+`stepback` is a standalone Rust binary (~589 KB, 0 external crates) for Copy-on-Write workspace + SQLite snapshots, command rollbacks, and isolated CoW sandboxes.
 
-`git stash` and `git checkout` cannot save you when an AI coding agent, bad migration, or shell one-liner wipes untracked files, corrupts `.env`, breaks `node_modules/`, or drops rows from a local SQLite database. `stepback` snapshots the **entire** working tree (tracked, untracked, symlinks, permissions, and SQLite `.db` + `-wal` + `-shm` triplets) using native **macOS APFS `clonefile`** and **Linux `ioctl(FICLONE)`** reflinks backed by a SHA-256 content-addressed store.
+`git stash` and `git checkout` cannot recover untracked files, `.env`, `node_modules/`, or local SQLite databases after a bad migration or destructive command. `stepback` captures the working tree (tracked, untracked, symlinks, modes, and SQLite `.db` + `-wal` + `-shm`) using macOS APFS `clonefile(2)` and Linux `ioctl(FICLONE)` backed by a SHA-256 object store, honoring optional `.stepbackignore` globs.
 
 ## Why `stepback`?
 
 - **True Copy-on-Write + CAS dedup:** Uses kernel `clonefile(2)` on macOS APFS and `FICLONE` on Linux Btrfs/XFS, deduplicating unchanged blobs across snapshots with pure-Rust SHA-256.
-- **SQLite-aware diffs & atomic rollbacks:** Includes a pure-Rust SQLite3 B-tree inspector (`src/sqlite_inspect.rs`, no `libsqlite3` dependency) that reads `sqlite_master` and counts rows per table so `stepback diff` flags destructive row drops (`table users: 12 -> 0 rows [DESTRUCTIVE]`) instead of saying "binary file changed."
+- **SQLite B-tree + live WAL frame inspection (`src/sqlite_inspect.rs`):** Parses `sqlite_master`, counts table rows, and overlays committed uncheckpointed `-wal` frames in memory with zero `libsqlite3` linkage so `stepback diff` flags destructive row drops (`table users: 12 -> 0 rows [DESTRUCTIVE]`).
 - **Safe dirty undo & redo:** Running `stepback undo` on an unsaved workspace automatically captures an `auto:pre-undo` checkpoint first so `stepback redo` can always step back forward without losing edits.
 - **Automatic rollback wrapper:** `stepback run --rollback-on-fail -- <cmd>` checkpoints first, prints file + SQLite deltas, and atomically reverts everything if `<cmd>` exits non-zero.
 - **Instant isolated CoW forks:** `stepback fork create <name>` clones the entire workspace — including ignored directories (`node_modules/`, `.env`, local `.db`) — in milliseconds so parallel agents can experiment safely and merge back with `stepback fork apply <name>`.
@@ -117,7 +117,7 @@ To wire `stepback` as a `PreToolUse` safety hook that automatically snapshots be
 | `stepback sqlite <FILE>` | Inspect SQLite3 tables and row counts in pure Rust |
 | `stepback hook pre-tool [--no-block]` | Run `PreToolUse` auto-snapshot & catastrophic command guard |
 | `stepback mcp` | Start stdio JSON-RPC 2.0 MCP server |
-| `stepback selftest` | Run 16 built-in end-to-end verification tests |
+| `stepback selftest` | Run 18 built-in end-to-end verification tests |
 | `stepback bench` | Run 500-file + SQLite benchmark |
 
 Global flags: `-C` / `--dir <path>`, `--store <path>`, `--include-git`, `--json`, `-h` / `--help`, `-V` / `--version`.

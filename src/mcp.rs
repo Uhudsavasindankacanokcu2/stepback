@@ -19,7 +19,7 @@ pub fn handle_mcp_request(line: &str, default_root: &Path) -> Option<String> {
 
     match method.as_str() {
         "initialize" => Some(format!(
-            "{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":{{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{{\"tools\":{{}}}},\"serverInfo\":{{\"name\":\"stepback\",\"version\":\"1.0.0\"}}}}}}",
+            "{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":{{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{{\"tools\":{{}}}},\"serverInfo\":{{\"name\":\"stepback\",\"version\":\"1.1.0\"}}}}}}",
             id
         )),
         "tools/list" => Some(format!(
@@ -84,7 +84,11 @@ fn dispatch_tool(name: &str, raw: &str, root: &Path) -> Result<String, String> {
             let store = Store::open(root, None, false).map_err(|e| e.to_string())?;
             let steps = extract_json_u64(raw, "steps").unwrap_or(1) as usize;
             let (id, diff) = store.redo(steps, false).map_err(|e| e.to_string())?;
-            Ok(format!("Redid to snapshot #{}:\n{}", id, diff.format_human()))
+            Ok(format!(
+                "Redid to snapshot #{}:\n{}",
+                id,
+                diff.format_human()
+            ))
         }
         "stepback_diff" => {
             let store = Store::open(root, None, false).map_err(|e| e.to_string())?;

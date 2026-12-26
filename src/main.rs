@@ -10,7 +10,7 @@ use stepback::mcp::serve_stdio;
 use stepback::selftest::{run_bench, run_selftest};
 use stepback::sqlite_inspect::inspect_sqlite;
 
-const VERSION: &str = "1.0.0";
+const VERSION: &str = "1.1.0";
 
 fn print_help() {
     println!(
@@ -194,12 +194,7 @@ fn open_store(dir: &Path, store: Option<&Path>, include_git: bool) -> Store {
     }
 }
 
-fn cmd_init(
-    dir: &Path,
-    custom: Option<&Path>,
-    include_git: bool,
-    json_out: bool,
-) -> i32 {
+fn cmd_init(dir: &Path, custom: Option<&Path>, include_git: bool, json_out: bool) -> i32 {
     let store = open_store(dir, custom, include_git);
     if let Err(e) = store.init() {
         eprintln!("init error: {}", e);
@@ -211,7 +206,10 @@ fn cmd_init(
             escape_json(&store.store_dir.display().to_string())
         );
     } else {
-        println!("Initialized stepback store at {}", store.store_dir.display());
+        println!(
+            "Initialized stepback store at {}",
+            store.store_dir.display()
+        );
     }
     0
 }
@@ -489,12 +487,7 @@ fn cmd_run(
     }
 }
 
-fn cmd_status(
-    dir: &Path,
-    custom: Option<&Path>,
-    include_git: bool,
-    json_out: bool,
-) -> i32 {
+fn cmd_status(dir: &Path, custom: Option<&Path>, include_git: bool, json_out: bool) -> i32 {
     let store = open_store(dir, custom, include_git);
     let Ok(st) = store.load_state() else {
         eprintln!("failed to load state");
@@ -565,7 +558,10 @@ fn cmd_diff(
         return 1;
     };
     let to_entries = if let Some(to_spec) = args.get(1) {
-        match store.resolve_ref(to_spec).and_then(|id| store.load_snapshot(id)) {
+        match store
+            .resolve_ref(to_spec)
+            .and_then(|id| store.load_snapshot(id))
+        {
             Ok(s) => s.entries,
             Err(e) => {
                 eprintln!("diff error: {}", e);
@@ -590,12 +586,7 @@ fn cmd_diff(
     0
 }
 
-fn cmd_log(
-    dir: &Path,
-    custom: Option<&Path>,
-    include_git: bool,
-    json_out: bool,
-) -> i32 {
+fn cmd_log(dir: &Path, custom: Option<&Path>, include_git: bool, json_out: bool) -> i32 {
     let store = open_store(dir, custom, include_git);
     match store.list_history() {
         Ok((head_id, metas)) => {
@@ -668,7 +659,10 @@ fn cmd_gc(
                     snaps, blobs
                 );
             } else {
-                println!("GC complete: removed {} snapshot(s) and {} unreferenced blob(s).", snaps, blobs);
+                println!(
+                    "GC complete: removed {} snapshot(s) and {} unreferenced blob(s).",
+                    snaps, blobs
+                );
             }
             0
         }

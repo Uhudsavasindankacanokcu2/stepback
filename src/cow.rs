@@ -187,7 +187,8 @@ fn try_apfs_clonefile(src: &Path, dst: &Path) -> bool {
     use std::ffi::CString;
     use std::os::unix::ffi::OsStrExt;
     extern "C" {
-        fn clonefile(src: *const std::ffi::c_char, dst: *const std::ffi::c_char, flags: u32) -> i32;
+        fn clonefile(src: *const std::ffi::c_char, dst: *const std::ffi::c_char, flags: u32)
+            -> i32;
     }
     let Ok(c_src) = CString::new(src.as_os_str().as_bytes()) else {
         return false;
@@ -270,7 +271,10 @@ pub fn cow_copy_file(src: &Path, dst: &Path, allow_hardlink: bool) -> io::Result
 
 /// Store a file into the content-addressed object store (`objects/<aa>/<sha256>`).
 /// Returns `(sha256, size, reused_existing, strategy)`.
-pub fn store_blob(src: &Path, objects_dir: &Path) -> io::Result<(String, u64, bool, CloneStrategy)> {
+pub fn store_blob(
+    src: &Path,
+    objects_dir: &Path,
+) -> io::Result<(String, u64, bool, CloneStrategy)> {
     let meta = fs::metadata(src)?;
     let size = meta.len();
     let hash = sha256_file(src)?;

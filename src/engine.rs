@@ -147,17 +147,28 @@ impl WorkspaceDiff {
                     .map(|n| n.to_string())
                     .unwrap_or_else(|| "DROPPED".to_string());
                 let flag = if td.destructive { " [DESTRUCTIVE]" } else { "" };
-                lines.push(format!("      table {}: {} -> {} rows{}", td.table, b, a, flag));
+                lines.push(format!(
+                    "      table {}: {} -> {} rows{}",
+                    td.table, b, a, flag
+                ));
             }
         }
         lines.join("\n")
     }
 }
 
+#[derive(Debug, Clone)]
+struct IgnoreRule {
+    negated: bool,
+    dir_only: bool,
+    pattern: String,
+}
+
 pub struct Store {
     pub root: PathBuf,
     pub store_dir: PathBuf,
     pub include_git: bool,
+    ignore_rules: Vec<IgnoreRule>,
 }
 
 impl Store {
@@ -167,10 +178,12 @@ impl Store {
             Some(p) => p.to_path_buf(),
             None => root.join(".stepback"),
         };
+        let ignore_rules = load_ignore_rules(&root.join(".stepbackignore"));
         Ok(Self {
             root,
             store_dir,
             include_git,
+            ignore_rules,
         })
     }
 
@@ -277,7 +290,16 @@ impl Store {
         if !self.include_git && (rel == ".git" || rel.starts_with(".git/")) {
             return true;
         }
-        false
+        if self.ignore_rules.is_empty() {
+            return false;
+        }
+        let mut ignored = false;
+        for rule in &self.ignore_rules {
+            if matches_ignore_rule(rel, rule) {
+                ignored = !rule.negated;
+            }
+        }
+        ignored
     }
 
     pub fn snap(&self, message: &str, tag: Option<&str>) -> io::Result<SnapshotMeta> {
@@ -319,7 +341,10 @@ impl Store {
             timestamp: now_unix(),
             message: message.replace(['\t', '\n', '\r'], " "),
             tag: tag.unwrap_or("").replace(['\t', '\n', '\r'], "_"),
-            file_count: entries.values().filter(|e| e.kind != EntryKind::Dir).count(),
+            file_count: entries
+                .values()
+                .filter(|e| e.kind != EntryKind::Dir)
+                .count(),
             total_bytes,
             new_blobs,
             reused_blobs,
@@ -485,11 +510,7 @@ impl Store {
                 EntryKind::Symlink => "L",
                 EntryKind::Dir => "D",
             };
-            let sq = e
-                .sqlite
-                .as_ref()
-                .map(encode_summary)
-                .unwrap_or_default();
+            let sq = e.sqlite.as_ref().map(encode_summary).unwrap_or_default();
             let payload = if e.kind == EntryKind::Symlink {
                 &e.link_target
             } else {
@@ -505,7 +526,9 @@ impl Store {
                 e.path
             ));
         }
-        let path = self.snapshots_dir().join(format!("{:06}.snap", snap.meta.id));
+        let path = self
+            .snapshots_dir()
+            .join(format!("{:06}.snap", snap.meta.id));
         write_atomic(&path, out.as_bytes())
     }
 
@@ -741,7 +764,11 @@ impl Store {
         }
     }
 
-    pub fn restore_snapshot_to_workspace(&self, snap: &Snapshot, dry_run: bool) -> io::Result<WorkspaceDiff> {
+    pub fn restore_snapshot_to_workspace(
+        &self,
+        snap: &Snapshot,
+        dry_run: bool,
+    ) -> io::Result<WorkspaceDiff> {
         let live = self.scan_live_entries()?;
         let diff = Self::diff_entries(&live, &snap.entries);
         if dry_run {
@@ -1034,6 +1061,80 @@ fn cleanup_empty_dirs(
         }
     }
     Ok(())
+}
+
+fn load_ignore_rules(path: &Path) -> Vec<IgnoreRule> {
+    let Ok(raw) = fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    let mut rules = Vec::new();
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let (negated, rest) = match trimmed.strip_prefix('!') {
+            Some(r) => (true, r.trim()),
+            None => (false, trimmed),
+        };
+        if rest.is_empty() {
+            continue;
+        }
+        let dir_only = rest.ends_with('/');
+        let pattern = rest
+            .trim_start_matches('/')
+            .trim_end_matches('/')
+            .to_string();
+        if !pattern.is_empty() {
+            rules.push(IgnoreRule {
+                negated,
+                dir_only,
+                pattern,
+            });
+        }
+    }
+    rules
+}
+
+fn matches_ignore_rule(rel: &str, rule: &IgnoreRule) -> bool {
+    let pat = rule.pattern.as_str();
+    if rule.dir_only {
+        return rel == pat || rel.starts_with(&format!("{}/", pat));
+    }
+    if pat.contains('/') {
+        return glob_match(pat, rel) || rel.starts_with(&format!("{}/", pat));
+    }
+    let basename = rel.rsplit('/').next().unwrap_or(rel);
+    glob_match(pat, basename) || glob_match(pat, rel) || rel.starts_with(&format!("{}/", pat))
+}
+
+fn glob_match(pat: &str, text: &str) -> bool {
+    let p: Vec<char> = pat.chars().collect();
+    let t: Vec<char> = text.chars().collect();
+    let (mut pi, mut ti) = (0usize, 0usize);
+    let mut star_p: Option<usize> = None;
+    let mut star_t = 0usize;
+
+    while ti < t.len() {
+        if pi < p.len() && (p[pi] == '?' || p[pi] == t[ti]) {
+            pi += 1;
+            ti += 1;
+        } else if pi < p.len() && p[pi] == '*' {
+            star_p = Some(pi);
+            star_t = ti;
+            pi += 1;
+        } else if let Some(sp) = star_p {
+            pi = sp + 1;
+            star_t += 1;
+            ti = star_t;
+        } else {
+            return false;
+        }
+    }
+    while pi < p.len() && p[pi] == '*' {
+        pi += 1;
+    }
+    pi == p.len()
 }
 
 pub fn path_to_slash(p: &Path) -> String {
