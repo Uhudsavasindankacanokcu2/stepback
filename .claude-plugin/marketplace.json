@@ -1,0 +1,14 @@
+{
+  "name": "stepback-marketplace",
+  "owner": {
+    "name": "Berkan Sal",
+    "url": "https://github.com/Uhudsavasindankacanokcu2"
+  },
+  "plugins": [
+    {
+      "name": "stepback",
+      "source": "./",
+      "description": "Instant Copy-on-Write workspace & SQLite time machine and parallel agent sandbox"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "stepback",
+  "version": "1.0.0",
+  "description": "Instant Copy-on-Write workspace & SQLite time machine and parallel sandbox for developers and AI agents",
+  "author": {
+    "name": "Berkan Sal",
+    "url": "https://github.com/Uhudsavasindankacanokcu2"
+  },
+  "repository": "https://github.com/Uhudsavasindankacanokcu2/stepback",
+  "license": "MIT",
+  "keywords": ["snapshot", "rollback", "cow", "sqlite", "sandbox", "mcp"],
+  "mcpServers": "./mcp_config.json"
+}
